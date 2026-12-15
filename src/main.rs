@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+mod arrays;
 mod report;
 use anyhow::{Context, Result, ensure};
 use clap::Parser;
@@ -29,6 +30,15 @@ enum Cli {
         filter: String,
         #[arg(long,default_value_t=7,value_parser=clap::value_parser!(u32).range(1..=500))]
         samples: u32,
+        /// Replay a particular array challenge (random by default)
+        #[arg(long, conflicts_with = "canonical_only")]
+        array_seed: Option<u32>,
+        /// Also check trusted private JS variants against Node, outside timing
+        #[arg(long, conflicts_with = "canonical_only")]
+        array_holdouts: Option<PathBuf>,
+        /// Run only the original fixed workloads
+        #[arg(long)]
+        canonical_only: bool,
         #[arg(long, default_value = "results")]
         out: PathBuf,
     },
@@ -48,6 +58,7 @@ struct Measurement {
     samples_us: Vec<f64>,
     error: Option<String>,
 }
+type Cases = BTreeMap<String, BTreeMap<String, Measurement>>;
 #[derive(Serialize, Deserialize)]
 struct Run {
     unix_seconds: u64,
@@ -56,7 +67,9 @@ struct Run {
     revision: String,
     samples: u32,
     engines: BTreeMap<String, Engine>,
-    cases: BTreeMap<String, BTreeMap<String, Measurement>>,
+    cases: Cases,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    arrays: Option<arrays::Results>,
 }
 
 fn execute(bin: &Path, script: Option<&Path>) -> Result<(String, f64)> {
@@ -94,6 +107,12 @@ fn sample(bin: &Path, path: &Path, cold: bool) -> Result<f64> {
         ensure!(output == "ready", "missing ready marker");
         return Ok(wall);
     }
+    // Every timed harness runs at least 100 ms of warmup and 200 ms
+    // of measurement. Allow for coarse clocks at the process boundary.
+    ensure!(
+        wall >= 295_000.0,
+        "process exited before warmup and measurement could finish"
+    );
     let us: f64 = output.parse().context("missing or invalid timing")?;
     ensure!(us.is_finite() && us > 0.0, "invalid timing");
     Ok(us)
@@ -124,7 +143,7 @@ fn workloads(filter: &str) -> Result<BTreeMap<String, String>> {
         }
     }
     cases.retain(|name, _| name.contains(filter));
-    ensure!(!cases.is_empty(), "no matching cases");
+
     Ok(cases)
 }
 fn resolve(name: &str) -> Result<PathBuf> {
@@ -141,12 +160,49 @@ fn resolve(name: &str) -> Result<PathBuf> {
         .find(|p| p.is_file())
         .with_context(|| format!("missing {name}, run jsbench install"))
 }
+fn identify(bin: &Path) -> Result<Engine> {
+    Ok(Engine {
+        version: execute(bin, None)?.0,
+        sha256: format!("{:x}", Sha256::digest(fs::read(bin)?)),
+    })
+}
+
+fn measure(
+    bins: &BTreeMap<String, PathBuf>,
+    path: &Path,
+    name: &str,
+    samples: u32,
+) -> BTreeMap<String, Measurement> {
+    eprintln!("{name}");
+    let mut order: Vec<_> = bins.iter().collect();
+    let mut row: BTreeMap<String, Measurement> = BTreeMap::new();
+    for _ in 0..samples {
+        order.shuffle(&mut rand::rng());
+        for &(engine, bin) in &order {
+            let m = row.entry(engine.clone()).or_default();
+            if m.error.is_some() {
+                continue;
+            }
+            match sample(bin, path, name == "runtime/startup") {
+                Ok(us) => m.samples_us.push(us),
+                Err(e) => {
+                    eprintln!("  {engine} {e}");
+                    m.error = Some(e.to_string());
+                }
+            }
+        }
+    }
+    row
+}
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let Cli::Run {
         engines,
         overrides,
         filter,
+        array_seed,
+        array_holdouts,
+        canonical_only,
         samples,
         out,
     } = cli
@@ -195,51 +251,51 @@ fn main() -> Result<()> {
         samples,
         engines: BTreeMap::new(),
         cases: BTreeMap::new(),
+        arrays: None,
     };
     for (name, bin) in &bins {
-        let version = execute(bin, None)?.0;
-        eprintln!("{name} {version}");
-        run.engines.insert(
-            name.clone(),
-            Engine {
-                version,
-                sha256: format!("{:x}", Sha256::digest(fs::read(bin)?)),
-            },
-        );
+        let info = identify(bin)?;
+        eprintln!("{name} {}", info.version);
+        run.engines.insert(name.clone(), info);
     }
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("case.js");
-    let mut order: Vec<_> = bins.iter().collect();
     for (name, source) in workloads(&filter)? {
         fs::write(&path, source)?;
-        eprintln!("{name}");
-        let row = run.cases.entry(name.clone()).or_default();
-        for _ in 0..samples {
-            order.shuffle(&mut rand::rng());
-            for &(engine, bin) in &order {
-                let m = row.entry(engine.clone()).or_default();
-                if m.error.is_some() {
-                    continue;
-                }
-                match sample(bin, &path, name == "runtime/startup") {
-                    Ok(us) => m.samples_us.push(us),
-                    Err(e) => {
-                        eprintln!("  {engine} {e}");
-                        m.error = Some(e.to_string());
-                    }
-                }
-            }
-        }
+        let row = measure(&bins, &path, &name, samples);
+        run.cases.insert(name, row);
     }
+    if !canonical_only {
+        run.arrays = arrays::run(
+            &bins,
+            &path,
+            &filter,
+            array_seed.unwrap_or_else(rand::random),
+            array_holdouts.as_deref(),
+            samples,
+        )?;
+    }
+    ensure!(
+        !run.cases.is_empty() || run.arrays.is_some(),
+        "no matching cases"
+    );
     fs::create_dir_all(&out)?;
     fs::write(out.join("run.json"), serde_json::to_vec_pretty(&run)?)?;
     let md = report::render(&run);
     fs::write(out.join("README.md"), &md)?;
     print!("{md}");
+    if let Some(arrays) = &run.arrays {
+        ensure!(
+            bins.keys().all(|name| arrays.passed(name)),
+            "array challenge failed; see run.json"
+        );
+    }
     ensure!(
-        run.cases
-            .values()
-            .any(|row| row.values().all(|m| m.error.is_none())),
+        run.cases.is_empty()
+            || run
+                .cases
+                .values()
+                .any(|row| row.values().all(|m| m.error.is_none())),
         "no shared passing cases"
     );
     Ok(())

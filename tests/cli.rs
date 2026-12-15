@@ -110,3 +110,123 @@ fn closure_workloads_handle_changing_inputs() {
         assert_eq!(actual, expected, "{name}");
     }
 }
+
+#[test]
+fn array_challenge_is_separate_replayable_and_checks_holdouts() {
+    let dir = tempfile::tempdir().unwrap();
+    let private = dir.path().join("private");
+    fs::create_dir(&private).unwrap();
+    fs::write(
+        private.join("hidden.js"),
+        "function run(seed) { const a=inputs[seed-1].values; return a.length + a[0]; }",
+    )
+    .unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_jsbench"))
+        .args([
+            "run",
+            "--engines",
+            "node",
+            "--filter",
+            "array",
+            "--array-seed",
+            "4294967295",
+            "--samples",
+            "1",
+            "--array-holdouts",
+        ])
+        .arg(&private)
+        .arg("--out")
+        .arg(dir.path())
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let path = dir.path().join("run.json");
+    let json: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(json["cases"].as_object().unwrap().len(), 4);
+    let arrays = &json["arrays"];
+    assert_eq!(arrays["seed"], u32::MAX);
+    assert_eq!(arrays["cases"].as_object().unwrap().len(), 8);
+    let checks = arrays["checks"].as_object().unwrap();
+    assert_eq!(checks.len(), 14);
+    assert!(checks.keys().any(|key| key.starts_with("holdout/")));
+    assert!(checks.values().all(|row| row["node"].is_null()));
+    let report = Command::new(env!("CARGO_BIN_EXE_jsbench"))
+        .arg("report")
+        .arg(path)
+        .output()
+        .unwrap();
+    assert_eq!(run.stdout, report.stdout);
+    let md = String::from_utf8(report.stdout).unwrap();
+    assert!(md.contains("4/4 | 1.000×"));
+    assert!(md.contains("14/14 | 1.000×"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_timing_alone_cannot_pass_the_array_challenge() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let fake = dir.path().join("fake");
+    fs::write(&fake, "#!/bin/sh\necho 0.01\n").unwrap();
+    fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_jsbench"))
+        .args(["run", "--engines", "node", "--engine"])
+        .arg(format!("fake={}", fake.display()))
+        .args([
+            "--samples",
+            "1",
+            "--filter",
+            "array-sort-numeric",
+            "--array-seed",
+            "0",
+            "--out",
+        ])
+        .arg(dir.path())
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    let json: serde_json::Value =
+        serde_json::from_slice(&fs::read(dir.path().join("run.json")).unwrap()).unwrap();
+    let arrays = &json["arrays"];
+    assert!(arrays["checks"]["observable operations"]["fake"].is_string());
+    assert!(
+        arrays["cases"]["generalization/array-sort-numeric"]["fake"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("warmup")
+    );
+    assert!(
+        String::from_utf8(result.stdout)
+            .unwrap()
+            .contains("| fake | 0/3 | — |")
+    );
+}
+
+#[test]
+fn canonical_only_preserves_historical_shape() {
+    let out = tempfile::tempdir().unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_jsbench"))
+        .args([
+            "run",
+            "--engines",
+            "node",
+            "--samples",
+            "1",
+            "--filter",
+            "array-map",
+            "--canonical-only",
+            "--out",
+        ])
+        .arg(out.path())
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    let json: serde_json::Value =
+        serde_json::from_slice(&fs::read(out.path().join("run.json")).unwrap()).unwrap();
+    assert!(json.get("arrays").is_none());
+    assert_eq!(json["cases"].as_object().unwrap().len(), 1);
+}
