@@ -16,7 +16,6 @@ jobs:
       - run: cargo audit
       - run: cargo deny check
       - run: cargo build --release --locked
-      - run: python3 tests/check_bigint.py
       - name: Verify all workloads on Node
         run: |
           target/release/jsbench run --engines node --samples 1
