@@ -1,7 +1,7 @@
 # js-engine-benchmark
 
 Compare Node.js, Bun and Lumen nightly with identical JavaScript programs.
-The Rust runner measures 29 language workloads, five application workloads
+The Rust runner measures 33 language workloads, five application workloads
 and the cost of launching a fresh process.
 
 [Dashboard](https://lucid-softworks.github.io/js-engine-benchmark/) ·
@@ -62,7 +62,18 @@ The application suite covers CSV export, dependency traversal, image blur,
 order aggregation and HTTP log analysis using deterministic synthetic data.
 It does not model an entire production application. The fundamentals cover
 collections, control flow, object access, async functions, JSON and more.
+
+The original `closures` workload measures a local, immutable capture. Run
+`--filter closures` to include four other patterns.
+
+- `closures-escaping` retains 64 distinct closures and calls each four times.
+- `closures-mutable` shares a changing binding between a writer and a reader.
+- `closures-polymorphic` calls four different functions at one call site.
+- `closures-dynamic` derives a capture and loop bound from fixture data.
+
 Expected values were generated on Node and are committed for review.
+The Rust integration tests check the four new closure workloads
+with additional seeds and reversed fixture data outside the timed harness.
 These checks are regression signals, not a conformance suite.
 
 ## Publishing and development
@@ -88,19 +99,8 @@ node site/build.mjs results/run.json
 Hosted runner hardware can vary. Compare runtimes within the
 same run and confirm suspected regressions on a quiet, fixed machine.
 
-Add a standalone .js file under benchmarks/fundamentals or benchmarks/real-world.
-Define function run(seed) or async function run(seed) and a constant named
-expected with four numeric outputs for seeds 1 through 4. Review the values,
-then run all engines with --filter and the new filename stem.
-
-```sh
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo nextest run --locked --all-features
-cargo test --locked
-cargo audit
-cargo deny check
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md) for adding workloads, integrating
+correctness checks into the normal tests, and validating a PR.
 
 Inspired by [ahaoboy/js-engine-benchmark](https://github.com/ahaoboy/js-engine-benchmark).
 Released under the MIT license.
