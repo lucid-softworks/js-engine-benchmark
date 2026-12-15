@@ -3,6 +3,10 @@
 <!-- Describe the problem, the resulting behavior, and why this approach fits.
 Link relevant issues when useful. Keep small changes to a sentence or two. -->
 
+<!-- For new workloads, explain what each timing adds and how it affects
+the shared score. Follow CONTRIBUTING.md#add-a-workload. Keep extra correctness
+cases in integration tests and propose shared runner changes separately. -->
+
 ## Validation
 
 <!-- List exact commands/checks and their results. Explain anything not run or

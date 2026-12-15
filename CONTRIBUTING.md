@@ -15,6 +15,24 @@ Follow the colon with one space and a description.
 
 ## Add a workload
 
+Decide whether the case needs a timing or a correctness check.
+
+- **Measure performance** by adding a workload to the existing suite. For
+  example, to compare two ways of sorting, add a sibling workload and
+  run both with the same `--filter`. Cases passed by all engines count toward
+  the shared score. Explain the additional coverage and weighting in the PR.
+- **Check correctness** with an integration test when only the inputs or
+  expected behavior change. For example, run the same sort on duplicate
+  keys and compare the result with an independent calculation.
+
+Keep workload PRs focused on the JavaScript files, tests and documentation.
+Avoid per-workload CLI flags, runner branches, fixture generators, runtime
+dependencies and separate scores. If a new measurement needs infrastructure,
+propose it in a separate PR and explain which workloads can share it and
+how it affects comparisons with earlier runs.
+
+### Write the timed case
+
 1. Add one standalone `.js` file directly under `benchmarks/fundamentals/`
    for a language feature or `benchmarks/real-world/` for an application
    workload. Use a descriptive, hyphenated filename. The runner discovers
