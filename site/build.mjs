@@ -1,0 +1,129 @@
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const repo = "https://github.com/lucid-softworks/js-engine-benchmark";
+const escape = (value) =>
+  String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const labels = { node: "Node.js", bun: "Bun", lumen: "Lumen" };
+const label = (id) => escape(Object.hasOwn(labels, id) ? labels[id] : id);
+
+function median(measurement) {
+  if (!measurement || measurement.error || !measurement.samples_us.length)
+    return null;
+  const sorted = measurement.samples_us.toSorted((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return (sorted[mid] + sorted[Math.floor((sorted.length - 1) / 2)]) / 2;
+}
+
+export function summarize(run) {
+  const engines = Object.keys(run.engines);
+  const cases = Object.entries(run.cases).map(([name, row]) => ({
+    name,
+    times: engines.map((id) => median(row[id])),
+  }));
+  const shared = cases.filter(
+    (c) => !c.name.startsWith("runtime/") && c.times.every((t) => t > 0),
+  );
+  const base = engines.indexOf("node");
+  const scores = engines.map((id, i) => ({
+    id,
+    version: run.engines[id].version,
+    passed: cases.filter((c) => c.times[i] !== null).length,
+    speed:
+      base < 0 || !shared.length
+        ? null
+        : Math.exp(
+            shared.reduce(
+              (total, c) => total + Math.log(c.times[base] / c.times[i]),
+              0,
+            ) / shared.length,
+          ),
+  }));
+  return { scores, cases, shared: shared.length };
+}
+
+function page(entry, history) {
+  const { run, date, key } = entry;
+  const { scores, cases, shared } = summarize(run);
+  const max = Math.max(1, ...scores.map((s) => s.speed));
+  const ranking = scores
+    .toSorted((a, b) => b.speed - a.speed)
+    .map(
+      (s) => `
+    <li><div><strong>${label(s.id)}</strong> <small>${escape(s.version.replace(/^lumen /, ""))}</small></div>
+    <div class="track" aria-hidden="true"><div style="width:${(100 * s.speed) / max}%"></div></div>
+    <b>${s.speed === null ? "N/A" : s.speed.toFixed(3) + "×"}</b><span>${s.passed}/${cases.length} passed</span></li>`,
+    )
+    .join("");
+  const groups = [...new Set(cases.map((c) => c.name.split("/")[0]))];
+  const tables = groups
+    .map((group) => {
+      const rows = cases
+        .filter((c) => c.name.startsWith(group + "/"))
+        .map(({ name, times }) => {
+          const best = Math.min(...times.filter((t) => t !== null));
+          return `<tr><th scope="row">${escape(name.slice(group.length + 1))}</th>${times.map((t) => `<td>${t === null ? "Failed" : t === best ? `<strong>${t.toFixed(3)}</strong>` : t.toFixed(3)}</td>`).join("")}</tr>`;
+        })
+        .join("");
+      return `<div class="scroll" tabindex="0" role="region" aria-label="${escape(group)} timings"><table><caption>${escape(group.replaceAll("-", " "))}</caption><thead><tr><th>Workload</th>${scores.map((s) => `<th scope="col">${label(s.id)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
+    })
+    .join("");
+  return `<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JavaScript benchmarks · ${date}</title><link rel="stylesheet" href="style.css">
+<header><a href="./index.html"><i aria-hidden="true">▥</i> JS Engine Benchmark</a><a href="${repo}">GitHub ↗</a></header>
+<main><div class="eyebrow">Run · ${date}</div>
+<h1>Runtime performance</h1>
+<p>${escape(run.platform)} · ${escape(run.cpu)} · ${run.samples} samples per case</p>
+<nav aria-label="Results"><details><summary>Run history</summary>
+${history.map((h) => `<a href="${h.key}.html" ${h === entry ? 'aria-current="page"' : ""}>${h.date}</a>`).join("")}
+<a href="${repo}/releases">Full archive ↗</a></details>
+<a href="${key}.json" download>Download JSON ↓</a><a href="${repo}#reading-the-results">Methodology ↗</a></nav>
+<section><h2>Speed relative to Node.js</h2>
+<p>Higher is faster. Geometric mean across ${shared} shared passing workloads, excluding startup.</p>
+<ol>${ranking}</ol></section>
+<h2>Workload timings</h2><p>Median microseconds per call. Lower is faster. The fastest time in each row is bold. Startup includes process exit.</p>
+${tables}
+<footer>Hardware can vary between runs. Compare runtimes within the same run.</footer></main></html>`;
+}
+
+export function build(files, output) {
+  if (!files.length) throw Error("Supply at least one run.json");
+  const history = files
+    .map((file) => {
+      const run = JSON.parse(readFileSync(file, "utf8"));
+      const date = new Date(run.unix_seconds * 1000)
+        .toISOString()
+        .replace("T", " ")
+        .replace(".000Z", " UTC");
+      return { file, run, date };
+    })
+    .sort((a, b) => b.run.unix_seconds - a.run.unix_seconds);
+  history.forEach((entry, i) => {
+    entry.key =
+      "run-" +
+      entry.run.unix_seconds +
+      (i && history[i - 1].run.unix_seconds === entry.run.unix_seconds
+        ? "-" + i
+        : "");
+  });
+  mkdirSync(output, { recursive: true });
+  copyFileSync(
+    new URL("./style.css", import.meta.url),
+    join(output, "style.css"),
+  );
+  for (const entry of history) {
+    copyFileSync(entry.file, join(output, entry.key + ".json"));
+    const html = page(entry, history);
+    writeFileSync(join(output, entry.key + ".html"), html);
+    if (entry === history[0]) writeFileSync(join(output, "index.html"), html);
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href)
+  build(process.argv.slice(2), "public");

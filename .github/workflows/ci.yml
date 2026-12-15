@@ -1,0 +1,24 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
+        with:
+          tool: cargo-nextest,cargo-audit,cargo-deny
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo nextest run --locked --all-features
+      - run: cargo audit
+      - run: cargo deny check
+      - run: cargo build --release --locked
+      - name: Verify all workloads on Node
+        run: |
+          target/release/jsbench run --engines node --samples 1
+          node -e 'for(const row of Object.values(require("./results/run.json").cases)) if(row.node.error) throw Error(row.node.error)'
+      - run: node --test site/build.test.mjs
+      - run: node site/build.mjs results/run.json
