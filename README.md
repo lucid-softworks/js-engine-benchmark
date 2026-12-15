@@ -72,7 +72,7 @@ The original `closures` workload measures a local, immutable capture. Run
 - `closures-dynamic` derives a capture and loop bound from fixture data.
 
 Expected values were generated on Node and are committed for review.
-CI also checks the four new closure workloads against independent calculations
+The Rust integration tests check the four new closure workloads
 with additional seeds and reversed fixture data outside the timed harness.
 These checks are regression signals, not a conformance suite.
 
@@ -92,26 +92,15 @@ Build a local dashboard with Node 22 or later. Supply one or more JSON
 files, then open public/index.html directly.
 
 ```sh
-node --test site/build.test.mjs tests/closures.test.mjs
+node --test site/build.test.mjs
 node site/build.mjs results/run.json
 ```
 
 Hosted runner hardware can vary. Compare runtimes within the
 same run and confirm suspected regressions on a quiet, fixed machine.
 
-Add a standalone .js file under benchmarks/fundamentals or benchmarks/real-world.
-Define function run(seed) or async function run(seed) and a constant named
-expected with four numeric outputs for seeds 1 through 4. Review the values,
-then run all engines with --filter and the new filename stem.
-
-```sh
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo nextest run --locked --all-features
-cargo test --locked
-cargo audit
-cargo deny check
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md) for adding workloads, integrating
+correctness checks into the normal tests, and validating a PR.
 
 Inspired by [ahaoboy/js-engine-benchmark](https://github.com/ahaoboy/js-engine-benchmark).
 Released under the MIT license.

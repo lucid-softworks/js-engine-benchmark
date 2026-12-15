@@ -58,3 +58,55 @@ fn shared_scores_exclude_startup_and_failed_workloads() {
     assert!(text.contains("4/4 | 1.000×"));
     assert!(text.contains("Failed"));
 }
+
+#[test]
+fn closure_workloads_handle_changing_inputs() {
+    let seeds = [4, 0, 255, 17, 1, 4];
+    for name in ["escaping", "mutable", "polymorphic", "dynamic"] {
+        let source =
+            fs::read_to_string(format!("benchmarks/fundamentals/closures-{name}.js")).unwrap();
+        let script = format!(
+            r#"{}
+            {source}
+            const standard = [1, 2, 3, 4].map(run);
+            values.reverse();
+            console.log(JSON.stringify([expected, standard, values, {seeds:?}.map(run)]));"#,
+            include_str!("../fixtures.js"),
+        );
+        let output = Command::new("node").args(["-e", &script]).output().unwrap();
+        assert!(
+            output.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let (committed, standard, values, actual): ([i64; 4], [i64; 4], Vec<i64>, Vec<i64>) =
+            serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(standard, committed, "{name}");
+        let expected = seeds.map(|seed: i64| match name {
+            // Each retained function sees four arguments spaced 64 apart.
+            "escaping" => (0..64)
+                .map(|i| (values[i] + seed) * (4 * (i as i64 + 1) + 384))
+                .sum(),
+            // Each update contributes to every subsequent read.
+            "mutable" => {
+                128 * seed
+                    + (0..128)
+                        .map(|i| (128 - i as i64) * (values[i] ^ seed))
+                        .sum::<i64>()
+            }
+            "polymorphic" => (0..256)
+                .map(|i| {
+                    let x = i as i64;
+                    [x + seed, x - seed, x * seed, x ^ seed][values[i] as usize % 4]
+                })
+                .sum(),
+            "dynamic" => {
+                let mask = values[seed as usize];
+                let count = 128 + values[mask as usize] as usize % 128;
+                values[..count].iter().map(|x| (x ^ mask) + seed).sum()
+            }
+            _ => unreachable!(),
+        });
+        assert_eq!(actual, expected, "{name}");
+    }
+}
