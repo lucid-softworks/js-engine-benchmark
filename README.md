@@ -1,7 +1,7 @@
 # js-engine-benchmark
 
 Compare Node.js, Bun and Lumen nightly with identical JavaScript programs.
-The Rust runner measures 25 language workloads, five application workloads
+The Rust runner measures 33 language workloads, five application workloads
 and the cost of launching a fresh process.
 
 [Dashboard](https://lucid-softworks.github.io/js-engine-benchmark/) ·
