@@ -3,6 +3,16 @@
 Follow [Run locally](README.md#run-locally) to build the runner and install
 the runtimes. Run the commands below from the repository root.
 
+## Pull request titles
+
+Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
+for PR titles, such as `feat(arrays): add sparse array workloads` or
+`docs: explain the scoring formula`. Start with `build`, `chore`, `ci`,
+`docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, or `test`.
+You can add a scope in parentheses without spaces. For a breaking change,
+put `!` immediately before the colon, as in `feat(cli)!: rename --out`.
+Follow the colon with one space and a description.
+
 ## Add a workload
 
 1. Add one standalone `.js` file directly under `benchmarks/fundamentals/`
