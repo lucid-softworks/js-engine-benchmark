@@ -20,3 +20,5 @@ jobs:
         run: |
           target/release/jsbench run --engines node --samples 1
           node -e 'for(const row of Object.values(require("./results/run.json").cases)) if(row.node.error) throw Error(row.node.error)'
+      - run: node --test site/build.test.mjs
+      - run: node site/build.mjs results/run.json

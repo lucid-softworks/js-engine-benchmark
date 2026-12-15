@@ -4,6 +4,7 @@ Compare Node.js, Bun and Lumen nightly with identical JavaScript programs.
 The Rust runner measures 21 language workloads, five application workloads
 and the cost of launching a fresh process.
 
+[Dashboard](https://lucid-softworks.github.io/js-engine-benchmark/) ·
 [Latest report](https://github.com/lucid-softworks/js-engine-benchmark/releases/latest) ·
 [History and raw samples](https://github.com/lucid-softworks/js-engine-benchmark/releases) ·
 [Nightly workflow](https://github.com/lucid-softworks/js-engine-benchmark/actions/workflows/nightly.yml)
@@ -66,9 +67,25 @@ These checks are regression signals, not a conformance suite.
 
 ## Publishing and development
 
-The nightly workflow runs at 05:17 UTC and can be dispatched manually.
-Runs from main publish a GitHub release with the Markdown dashboard and
-raw JSON. Hosted runner hardware can vary. Compare runtimes within the
+The workflow runs on pushes to main, nightly at 05:17 UTC and on manual
+dispatch. Only main publishes. Each run gets a GitHub Release with run.json
+and the Markdown report. These releases are the permanent archive until
+deleted. Actions artifacts are temporary copies. Results stay out of Git.
+
+GitHub Pages deploys the latest report and up to 29 previous runs from
+the release archive. Each snapshot includes the original downloadable JSON.
+The static site makes no API requests. Enable GitHub Actions as the Pages
+source in repository settings when deploying a fork.
+
+Build a local dashboard with Node 22 or later. Supply one or more JSON
+files, then open public/index.html directly.
+
+```sh
+node --test site/build.test.mjs
+node site/build.mjs results/run.json
+```
+
+Hosted runner hardware can vary. Compare runtimes within the
 same run and confirm suspected regressions on a quiet, fixed machine.
 
 Add a standalone .js file under benchmarks/fundamentals or benchmarks/real-world.
