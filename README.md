@@ -1,7 +1,7 @@
 # js-engine-benchmark
 
 Compare Node.js, Bun and Lumen nightly with identical JavaScript programs.
-The Rust runner measures 21 language workloads, five application workloads
+The Rust runner measures 25 language workloads, five application workloads
 and the cost of launching a fresh process.
 
 [Dashboard](https://lucid-softworks.github.io/js-engine-benchmark/) ·
@@ -62,7 +62,18 @@ The application suite covers CSV export, dependency traversal, image blur,
 order aggregation and HTTP log analysis using deterministic synthetic data.
 It does not model an entire production application. The fundamentals cover
 collections, control flow, object access, async functions, JSON and more.
+
+The original `closures` workload measures a local, immutable capture. Run
+`--filter closures` to include four other patterns.
+
+- `closures-escaping` retains 64 distinct closures and calls each four times.
+- `closures-mutable` shares a changing binding between a writer and a reader.
+- `closures-polymorphic` calls four different functions at one call site.
+- `closures-dynamic` derives a capture and loop bound from fixture data.
+
 Expected values were generated on Node and are committed for review.
+CI also checks the four new closure workloads against independent calculations
+with additional seeds and reversed fixture data outside the timed harness.
 These checks are regression signals, not a conformance suite.
 
 ## Publishing and development
@@ -81,7 +92,7 @@ Build a local dashboard with Node 22 or later. Supply one or more JSON
 files, then open public/index.html directly.
 
 ```sh
-node --test site/build.test.mjs
+node --test site/build.test.mjs tests/closures.test.mjs
 node site/build.mjs results/run.json
 ```
 
