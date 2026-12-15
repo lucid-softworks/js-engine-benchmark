@@ -104,3 +104,16 @@ cargo deny check
 
 Inspired by [ahaoboy/js-engine-benchmark](https://github.com/ahaoboy/js-engine-benchmark).
 Released under the MIT license.
+
+### Reading performance trends
+
+Choose **Trends** to compare up to 30 published runs. The overall chart
+shows each runtime's speed relative to Node.js for that run. Node.js stays
+at 1×. Select a workload to compare absolute median timings, including
+startup. Each chart uses its own vertical scale and UTC timestamps. The
+number above each plot is the latest result across the archive, even on an
+older snapshot. Expand **View values by run** for exact values and links.
+
+Failed or absent measurements leave gaps. Hardware, versions and the set of
+passing workloads can change between runs. Check the linked reports before
+attributing a change to the runtime.

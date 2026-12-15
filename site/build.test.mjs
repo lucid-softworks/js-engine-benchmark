@@ -44,3 +44,38 @@ test("latest run links to older snapshots and unmodified raw data", (t) => {
   assert.match(read("index.html"), /&lt;cpu&gt;/);
   assert.equal(read("run-1.json"), read("1.json"));
 });
+test("one result draws points without implying a trend", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "jsbench-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "input.json");
+  writeFileSync(file, JSON.stringify({ ...run, unix_seconds: 1 }));
+  build([file], dir);
+  const html = readFileSync(join(dir, "index.html"), "utf8");
+  assert.match(html, /One run recorded/);
+  assert.match(html, /runtime\/startup<\/option>/);
+  assert.match(html, /<circle /);
+  assert.doesNotMatch(html, /<line |NaN/);
+});
+test("graphs follow timestamps and runtime IDs and break at missing measurements", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "jsbench-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const inputs = [4, 1, 2].map((time) => {
+    const file = join(dir, time + ".json");
+    const data = structuredClone(run);
+    data.unix_seconds = time;
+    if (time === 2) {
+      data.engines = { bun: { version: "2" }, node: { version: "1" } };
+      data.cases["fundamentals/a"].bun.error = "timeout";
+    }
+    writeFileSync(file, JSON.stringify(data));
+    return file;
+  });
+  build(inputs, dir);
+  const html = readFileSync(join(dir, "index.html"), "utf8");
+  const panel = html.split('<div class="metric"')[2];
+  const [node, bun] = panel.split("<figure>").slice(1);
+  assert.match(node, /x1="6".*x2="102"/);
+  assert.match(node, /x1="102".*x2="294"/);
+  assert.doesNotMatch(bun, /<line /);
+  assert.match(bun, /4.000 µs<\/td><td>Unavailable/);
+});
