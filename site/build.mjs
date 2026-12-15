@@ -1,3 +1,4 @@
+import { trends } from "./trends.mjs";
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -47,9 +48,9 @@ export function summarize(run) {
   return { scores, cases, shared: shared.length };
 }
 
-function page(entry, history) {
+function page(entry, history, charts) {
   const { run, date, key } = entry;
-  const { scores, cases, shared } = summarize(run);
+  const { scores, cases, shared } = entry.summary;
   const max = Math.max(1, ...scores.map((s) => s.speed));
   const ranking = scores
     .toSorted((a, b) => b.speed - a.speed)
@@ -80,13 +81,14 @@ function page(entry, history) {
 <main><div class="eyebrow">Run · ${date}</div>
 <h1>Runtime performance</h1>
 <p>${escape(run.platform)} · ${escape(run.cpu)} · ${run.samples} samples per case</p>
-<nav aria-label="Results"><details><summary>Run history</summary>
+<nav aria-label="Results"><a href="#trends">Trends</a><details><summary>Run history</summary>
 ${history.map((h) => `<a href="${h.key}.html" ${h === entry ? 'aria-current="page"' : ""}>${h.date}</a>`).join("")}
 <a href="${repo}/releases">Full archive ↗</a></details>
 <a href="${key}.json" download>Download JSON ↓</a><a href="${repo}#reading-the-results">Methodology ↗</a></nav>
 <section><h2>Speed relative to Node.js</h2>
 <p>Higher is faster. Geometric mean across ${shared} shared passing workloads, excluding startup.</p>
 <ol>${ranking}</ol></section>
+${charts}
 <h2>Workload timings</h2><p>Median microseconds per call. Lower is faster. The fastest time in each row is bold. Startup includes process exit.</p>
 ${tables}
 <footer>Hardware can vary between runs. Compare runtimes within the same run.</footer></main></html>`;
@@ -101,7 +103,7 @@ export function build(files, output) {
         .toISOString()
         .replace("T", " ")
         .replace(".000Z", " UTC");
-      return { file, run, date };
+      return { file, run, date, summary: summarize(run) };
     })
     .sort((a, b) => b.run.unix_seconds - a.run.unix_seconds);
   history.forEach((entry, i) => {
@@ -117,9 +119,10 @@ export function build(files, output) {
     new URL("./style.css", import.meta.url),
     join(output, "style.css"),
   );
+  const charts = trends(history, label, escape);
   for (const entry of history) {
     copyFileSync(entry.file, join(output, entry.key + ".json"));
-    const html = page(entry, history);
+    const html = page(entry, history, charts);
     writeFileSync(join(output, entry.key + ".html"), html);
     if (entry === history[0]) writeFileSync(join(output, "index.html"), html);
   }

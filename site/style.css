@@ -216,3 +216,70 @@ ol {
     overflow-wrap: anywhere;
   }
 }
+#trends {
+  border-top: 0;
+}
+#trends label,
+figcaption,
+.axis {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+#trends label {
+  justify-content: start;
+  font-weight: 600;
+  margin: 1rem 0;
+}
+select {
+  font: inherit;
+  padding: 0 0.65rem;
+  min-height: 44px;
+  max-width: 100%;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--muted);
+  border-radius: 0.4rem;
+}
+.plots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+  margin: 1.2rem 0;
+}
+figure {
+  margin: 0;
+  padding: 0.8rem;
+  min-width: 0;
+  border: 1px solid var(--rule);
+  border-radius: 0.6rem;
+}
+figcaption {
+  font-weight: 600;
+}
+figcaption strong {
+  color: var(--accent);
+}
+figure svg {
+  display: block;
+  width: 100%;
+}
+figure line {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+figure circle {
+  fill: var(--accent);
+}
+.axis {
+  font: 0.8rem monospace;
+  color: var(--muted);
+  margin-bottom: 0.6rem;
+}
+.scale {
+  font: 0.8rem monospace;
+  color: var(--muted);
+  margin: 0.35rem 0;
+}
