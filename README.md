@@ -1,7 +1,7 @@
 # js-engine-benchmark
 
 Compare Node.js, Bun and Lumen nightly with identical JavaScript programs.
-The Rust runner measures 33 language workloads, five application workloads
+The Rust runner measures 41 language workloads, five application workloads
 and the cost of launching a fresh process.
 
 [Dashboard](https://lucid-softworks.github.io/js-engine-benchmark/) ·
@@ -62,6 +62,14 @@ The application suite covers CSV export, dependency traversal, image blur,
 order aggregation and HTTP log analysis using deterministic synthetic data.
 It does not model an entire production application. The fundamentals cover
 collections, control flow, object access, async functions, JSON and more.
+
+Run `--filter array` to compare the four original array workloads and eight
+variants. Each pair computes the same result using different operations.
+
+- `array-map-chain` and `array-map-reordered` change the order of mapping and filtering.
+- `array-push-indexed` and `array-push-iterator` fill a stack by index or iteration.
+- `array-sort-numeric` and `array-sort-compare` sort duplicate keys in descending order.
+- `typed-arrays-compound` and `typed-arrays-offset` update bytes directly or through a view.
 
 The original `closures` workload measures a local, immutable capture. Run
 `--filter closures` to include four other patterns.

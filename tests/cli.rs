@@ -110,3 +110,67 @@ fn closure_workloads_handle_changing_inputs() {
         assert_eq!(actual, expected, "{name}");
     }
 }
+
+#[test]
+fn array_variants_handle_changing_inputs() {
+    let seeds = [17, 0, 255, 17];
+    let input = [257, 3, 3, 0, 511, 8, 91];
+    for (family, variants) in [
+        ("array-map", ["chain", "reordered"]),
+        ("array-push", ["indexed", "iterator"]),
+        ("array-sort", ["numeric", "compare"]),
+        ("typed-arrays", ["compound", "offset"]),
+    ] {
+        for variant in variants {
+            let name = format!("{family}-{variant}");
+            let source = fs::read_to_string(format!("benchmarks/fundamentals/{name}.js")).unwrap();
+            let script = format!(
+                r#"{}
+                {source}
+                const standard = [1, 2, 3, 4].map(run);
+                values.splice(0, values.length, ...{input:?});
+                console.log(JSON.stringify([expected, standard, {seeds:?}.map(run)]));"#,
+                include_str!("../fixtures.js"),
+            );
+            let output = Command::new("node").args(["-e", &script]).output().unwrap();
+            assert!(
+                output.status.success(),
+                "{name}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let [expected, standard, results]: [[i32; 4]; 3] =
+                serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(expected, standard, "{name}");
+            for (i, seed) in seeds.into_iter().enumerate() {
+                let mut values = input;
+                let fold = |acc: i32, x| acc.wrapping_mul(31).wrapping_add(x);
+                let reference = match family {
+                    "array-map" => {
+                        seed + values
+                            .iter()
+                            .map(|x| 3 * x + seed)
+                            .filter(|x| x % 5 != 0)
+                            .sum::<i32>()
+                    }
+                    "array-push" => values.iter().rev().map(|x| 3 * x - seed).fold(seed, fold),
+                    "array-sort" => {
+                        for x in &mut values {
+                            *x = *x * seed % 97;
+                        }
+                        values.sort_unstable();
+                        values.into_iter().rev().fold(seed, fold)
+                    }
+                    "typed-arrays" => {
+                        for i in 0..values.len() {
+                            let mask = if i < 2 { 0 } else { 3 * values[i - 2] + seed };
+                            values[i] = (values[i] ^ mask) & 255;
+                        }
+                        values.into_iter().fold(seed, fold)
+                    }
+                    _ => unreachable!(),
+                };
+                assert_eq!(results[i], reference, "{name}, seed {seed}");
+            }
+        }
+    }
+}
