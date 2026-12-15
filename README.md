@@ -1,7 +1,7 @@
 # js-engine-benchmark
 
 Compare Node.js, Bun and Lumen nightly with identical JavaScript programs.
-The Rust runner measures 21 language workloads, five application workloads
+The Rust runner measures 29 language workloads, five application workloads
 and the cost of launching a fresh process.
 
 [Dashboard](https://lucid-softworks.github.io/js-engine-benchmark/) ·
@@ -64,6 +64,27 @@ It does not model an entire production application. The fundamentals cover
 collections, control flow, object access, async functions, JSON and more.
 Expected values were generated on Node and are committed for review.
 These checks are regression signals, not a conformance suite.
+
+### Comparing BigInt workloads
+
+Run `target/release/jsbench run --filter bigint` to get a separate row for
+each case and a geometric mean across shared passing cases. The original
+`bigint` row keeps the same fixed recurrence for historical comparisons.
+The eight additional rows change the workload mix in the overall score.
+
+- `bigint-runtime` varies the multiplier, increment, modulus and iteration
+  count using four deterministic input records prepared before timing.
+- `bigint-nonlinear` squares the previous result before taking a remainder.
+- `bigint-signed` exercises negative operands, remainder and truncating division.
+- `bigint-bitwise` mixes shifts, XOR, multiplication and a 64-bit mask.
+- `bigint-gcd` runs Euclid's algorithm on eight pairs per seed and combines
+  their greatest common divisors into a checksum.
+- `bigint-wide-128`, `bigint-wide-256` and `bigint-wide-1024` multiply at
+  each width and XOR the high and low halves of the product into the next input.
+
+Run `python3 tests/check_bigint.py` to verify the committed outputs
+independently using Python's integer arithmetic. This check runs in CI.
+Benchmark execution itself does not require Python.
 
 ## Publishing and development
 
