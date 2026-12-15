@@ -1,9 +1,8 @@
 # js-engine-benchmark
 
 Compare Node.js, Bun and Lumen nightly with identical JavaScript programs.
-The Rust runner measures 33 language workloads, five application workloads
-and the cost of launching a fresh process. Eight additional array workloads
-have a separate score and mandatory correctness checks.
+The Rust runner measures 41 language workloads, five application workloads
+and the cost of launching a fresh process.
 
 [Dashboard](https://lucid-softworks.github.io/js-engine-benchmark/) ·
 [Latest report](https://github.com/lucid-softworks/js-engine-benchmark/releases/latest) ·
@@ -64,6 +63,14 @@ order aggregation and HTTP log analysis using deterministic synthetic data.
 It does not model an entire production application. The fundamentals cover
 collections, control flow, object access, async functions, JSON and more.
 
+Run `--filter array` to compare the four original array workloads and eight
+variants. Each pair computes the same result using different operations.
+
+- `array-map-chain` and `array-map-reordered` change the order of mapping and filtering.
+- `array-push-indexed` and `array-push-iterator` fill a stack by index or iteration.
+- `array-sort-numeric` and `array-sort-compare` sort duplicate keys in descending order.
+- `typed-arrays-compound` and `typed-arrays-offset` update bytes directly or through a view.
+
 The original `closures` workload measures a local, immutable capture. Run
 `--filter closures` to include four other patterns.
 
@@ -76,62 +83,6 @@ Expected values were generated on Node and are committed for review.
 The Rust integration tests check the four new closure workloads
 with additional seeds and reversed fixture data outside the timed harness.
 These checks are regression signals, not a conformance suite.
-
-## Array generalization
-
-The default run and `--filter array` include the four original array cases
-and eight seeded variants. Only the original cases contribute to the
-historical score and dashboard. The Markdown report and the `arrays` field
-in run.json show the extra timings, score and pass/fail results separately.
-
-| Family | Two implementations |
-| --- | --- |
-| Map | Map before filtering, or filter before mapping and reduce from the right |
-| Push | Iterate with `for...of` or index explicitly, then drain in reverse order |
-| Sort | Numeric subtraction or a three-way comparator, checking the full ordered sequence |
-| Typed arrays | Compound updates or explicit stores in a view with a nonzero offset |
-
-Each run draws a fresh 32-bit seed. All runtimes and samples get identical
-programs and inputs. The seed selects arithmetic constants, sort direction,
-byte dependencies, and four arrays of different lengths. Inputs include
-negative integers, fractional values and sparse map inputs. Compare scores
-within a run, or replay the recorded seed and checkout revision.
-
-```sh
-target/release/jsbench run --filter array --array-seed 310519
-target/release/jsbench run --filter generalization
-target/release/jsbench run --filter array --canonical-only
-```
-
-Node is required as the reference even when excluded from timing. Its
-version and executable hash are recorded. Independent algorithms compute
-the four answers for each pair outside the timer. The usual harness checks
-every timed call. Before timing the variants, the runner also compares
-outputs from fresh processes against Node without embedding the reference
-answers in the probes. A full array run has 13 checks per runtime.
-
-- Four replay the original functions with new data and extra seeds.
-- Eight warm up the variants on a second seed and check a different call order.
-- One exercises getters, holes, species, iterator and method replacement,
-  comparator side effects and overlapping typed-array views.
-
-A failed check or timed variant withholds that runtime's generalization
-score and makes the command exit unsuccessfully after saving results.
-The runner also rejects timings from processes that exit before the
-warmup and measurement periods could have elapsed, allowing 5 ms for clock
-resolution. These checks expose narrow optimizations and incorrect results.
-A public harness cannot establish that a hostile executable reports honest times.
-
-### Private review cases
-
-For code the runtime authors have not seen, supply a directory of trusted
-local `.js` files with `--array-holdouts /path/to/private-cases`. Each file
-defines a synchronous `run(seed)` returning a finite number for seeds 1–4.
-It can read `inputs[seed - 1].values` and `inputs[seed - 1].shift`.
-The runner warms each case, then checks repeated calls in a different order
-against Node. These checks affect eligibility only. Each file is identified
-by its SHA-256 in run.json. Keep the files for replay and review errors
-before sharing logs. Every selected runtime executes the supplied code.
 
 ## Publishing and development
 

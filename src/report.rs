@@ -1,4 +1,4 @@
-use super::{Cases, Measurement, Run};
+use super::{Measurement, Run};
 use std::fmt::Write;
 
 fn median(sorted: &[f64]) -> f64 {
@@ -37,51 +37,6 @@ pub fn render(run: &Run) -> String {
         "# JavaScript benchmark results\n\n{} · {} · {} processes per case · Unix time {}\n\n",
         run.platform, run.cpu, run.samples, run.unix_seconds
     );
-    if !run.cases.is_empty() {
-        canonical(&mut out, run);
-    }
-    if let Some(arrays) = &run.arrays {
-        writeln!(out,"\n\n## Array generalization\n\nSeed `{}` · Node oracle `{}`. These workloads are scored separately. All timed cases and held-out checks must pass.\n",arrays.seed,arrays.oracle.version).unwrap();
-        writeln!(
-            out,
-            "| Runtime | Semantic checks | Speed vs Node |\n|---|---:|---:|"
-        )
-        .unwrap();
-        for engine in run.engines.keys() {
-            let passed = arrays
-                .checks
-                .values()
-                .filter(|row| matches!(row.get(engine), Some(None)))
-                .count();
-            let speed = if arrays.passed(engine) && arrays.passed("node") {
-                let sum: f64 = arrays
-                    .cases
-                    .values()
-                    .map(|row| {
-                        (median(&sorted(&row["node"]).unwrap())
-                            / median(&sorted(&row[engine]).unwrap()))
-                        .ln()
-                    })
-                    .sum();
-                format!("{:.3}×", (sum / arrays.cases.len() as f64).exp())
-            } else {
-                "—".to_string()
-            };
-            writeln!(
-                out,
-                "| {engine} | {passed}/{} | {speed} |",
-                arrays.checks.len()
-            )
-            .unwrap();
-        }
-        out.push_str("\n### Generalization medians in microseconds\n\n");
-        table(&mut out, run, &arrays.cases);
-    }
-    out.push_str("\n\nSee run.json for samples, binary hashes and failure details.\n");
-    out
-}
-
-fn canonical(out: &mut String, run: &Run) {
     let shared: Vec<_> = run
         .cases
         .iter()
@@ -123,17 +78,13 @@ fn canonical(out: &mut String, run: &Run) {
         .unwrap();
     }
     writeln!(out,"\nSpeed uses the geometric mean over {} shared passing workloads, excluding startup. Higher is faster.\n\n## Median microseconds\n\nLower is faster. Brackets show a conservative 95% confidence interval where sample size permits.\n",shared.len()).unwrap();
-    table(out, run, &run.cases);
-}
-
-fn table(out: &mut String, run: &Run, cases: &Cases) {
     out.push_str("| Workload |");
     for engine in run.engines.keys() {
         write!(out, " {engine} |").unwrap();
     }
     out.push_str("\n|---|");
     out.push_str(&"---:|".repeat(run.engines.len()));
-    for (name, row) in cases {
+    for (name, row) in &run.cases {
         write!(out, "\n| {name} |").unwrap();
         for m in row.values() {
             if let Some(v) = sorted(m) {
@@ -147,6 +98,8 @@ fn table(out: &mut String, run: &Run, cases: &Cases) {
             }
         }
     }
+    out.push_str("\n\nSee run.json for samples, binary hashes and failure details.\n");
+    out
 }
 
 #[cfg(test)]
