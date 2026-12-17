@@ -118,9 +118,11 @@ Released under the MIT license.
 Choose **Trends** to compare up to 30 published runs. The overall chart
 shows each runtime's speed relative to Node.js for that run. Node.js stays
 at 1×. Select a workload to compare absolute median timings, including
-startup. Each chart uses its own vertical scale and UTC timestamps. The
-number above each plot is the latest result across the archive, even on an
-older snapshot. Expand **View values by run** for exact values and links.
+startup. All runtimes share one scale. Runs are spaced evenly in chronological
+order, regardless of elapsed time. Hover, tap or focus the chart and use the
+arrow keys to see the UTC timestamp and all runtime values for a run. The
+legend shows the latest results even on an older snapshot. Expand
+**View values by run** for exact values and links.
 
 Failed or absent measurements leave gaps. Hardware, versions and the set of
 passing workloads can change between runs. Check the linked reports before

@@ -243,43 +243,163 @@ select {
   border: 1px solid var(--muted);
   border-radius: 0.4rem;
 }
-.plots {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-  gap: 1rem;
-  margin: 1.2rem 0;
-}
 figure {
-  margin: 0;
-  padding: 0.8rem;
-  min-width: 0;
+  margin: 1.2rem 0 0.5rem;
+  padding: 1rem;
   border: 1px solid var(--rule);
   border-radius: 0.6rem;
 }
 figcaption {
-  font-weight: 600;
+  justify-content: start;
+  gap: 0.5rem 1.5rem;
+  color: var(--muted);
+  font-size: 0.9rem;
 }
-figcaption strong {
+.series {
+  color: var(--muted);
+}
+.s0 {
+  color: #995000;
+}
+.s1 {
   color: var(--accent);
 }
-figure svg {
-  display: block;
-  width: 100%;
+.s2 {
+  color: #424cc8;
 }
-figure line {
-  stroke: var(--accent);
+@media (prefers-color-scheme: dark) {
+  .s0 {
+    color: #ffb863;
+  }
+  .s2 {
+    color: #a6afff;
+  }
+}
+figcaption .series,
+.tooltip .series {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+}
+figcaption .series::before,
+.tooltip .series::before {
+  content: "";
+  width: 1.2rem;
+  border-top: 3px solid;
+}
+.s2.series::before {
+  border-top-style: dashed;
+}
+.series strong {
+  color: var(--ink);
+}
+.chart {
+  position: relative;
+  cursor: crosshair;
+  padding: 1rem 0.6rem 2rem 5.4rem;
+  margin-top: 1rem;
+  touch-action: pan-y;
+}
+.grid {
+  position: relative;
+  height: 15rem;
+}
+.tick,
+.axis,
+.tooltip {
+  font:
+    0.8rem/1.5 ui-monospace,
+    monospace;
+  color: var(--muted);
+}
+.tick {
+  position: absolute;
+  right: 100%;
+  padding-right: 0.8rem;
+  white-space: nowrap;
+  transform: translateY(50%);
+}
+.grid svg {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  overflow: visible;
+}
+.grid line {
+  stroke: currentColor;
   stroke-width: 2.5;
 }
-figure circle {
-  fill: var(--accent);
+.grid .s2 line {
+  stroke-dasharray: 6 4;
 }
-.axis {
-  font: 0.8rem monospace;
-  color: var(--muted);
-  margin-bottom: 0.6rem;
+.grid circle {
+  fill: currentColor;
+  stroke: var(--paper);
+  stroke-width: 1;
 }
-.scale {
-  font: 0.8rem monospace;
-  color: var(--muted);
-  margin: 0.35rem 0;
+.axis span {
+  white-space: nowrap;
+  position: absolute;
+  top: calc(100% + 0.6rem);
+  transform: translateX(-50%);
+}
+.cursor {
+  position: absolute;
+  inset-block: 0;
+  border-left: 1px dashed var(--ink);
+}
+.tooltip {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  background: var(--paper);
+  box-shadow: 0 4px 18px #0002;
+  border: 1px solid var(--muted);
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  pointer-events: none;
+  width: max-content;
+  max-width: 100%;
+}
+.tooltip .series {
+  margin-top: 0.5rem;
+  font: 600 0.9rem system-ui;
+}
+.tooltip strong {
+  margin-left: auto;
+}
+figure small {
+  text-align: center;
+  font: 0.84rem/1.5 system-ui;
+}
+@media (max-width: 32rem) {
+  figure {
+    padding: 0.7rem;
+  }
+  figcaption {
+    gap: 0.5rem 1rem;
+  }
+  figcaption > span:first-child {
+    width: 100%;
+  }
+  figcaption .series {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 0.1rem 0.35rem;
+  }
+  figcaption strong {
+    grid-column: 2;
+  }
+  figcaption .series::before {
+    width: 0.75rem;
+  }
+  .chart {
+    padding-left: 4.6rem;
+  }
+  .tick,
+  .axis,
+  .tooltip {
+    font-size: 0.7rem;
+  }
 }
