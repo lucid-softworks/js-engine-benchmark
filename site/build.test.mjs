@@ -56,7 +56,7 @@ test("one result draws points without implying a trend", (t) => {
   assert.match(html, /<circle /);
   assert.doesNotMatch(html, /<line |NaN/);
 });
-test("graphs follow timestamps and runtime IDs and break at missing measurements", (t) => {
+test("one shared chart spaces runs evenly and breaks lines at missing measurements", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "jsbench-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const inputs = [4, 1, 2].map((time) => {
@@ -73,9 +73,32 @@ test("graphs follow timestamps and runtime IDs and break at missing measurements
   build(inputs, dir);
   const html = readFileSync(join(dir, "index.html"), "utf8");
   const panel = html.split('<div class="metric"')[2];
-  const [node, bun] = panel.split("<figure>").slice(1);
-  assert.match(node, /x1="6".*x2="102"/);
-  assert.match(node, /x1="102".*x2="294"/);
+  assert.equal(panel.match(/<figure>/g).length, 1);
+  assert.match(panel, /role="slider".*aria-valuemax="3"/);
+  const [node, bun] = panel
+    .split(/<g class="series s\d+">/)
+    .slice(1)
+    .map((g) => g.split("</g>")[0]);
+  assert.match(node, /x1="0%".*x2="50%"/);
+  assert.match(node, /x1="50%".*x2="100%"/);
   assert.doesNotMatch(bun, /<line /);
-  assert.match(bun, /4.000 µs<\/td><td>Unavailable/);
+  assert.match(panel, /4\.000 µs<\/td><td>Unavailable/);
+});
+
+test("runs at the same second stay distinct and missing metrics have no empty slider", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "jsbench-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const data = structuredClone(run);
+  data.unix_seconds = 1;
+  data.cases["fundamentals/b"].node.error = "timeout";
+  const file = join(dir, "input.json");
+  writeFileSync(file, JSON.stringify(data));
+  build([file, file], dir);
+  const html = readFileSync(join(dir, "index.html"), "utf8");
+  const panels = html.split('<div class="metric"');
+  assert.match(panels[1], /x1="0%".*x2="100%"/);
+  assert.match(panels[1], /run-1-1.html">#1 · /);
+  assert.match(panels[1], /run-1.html">#2 · /);
+  assert.match(panels[3], /No successful samples/);
+  assert.doesNotMatch(panels[3], /role="slider"|NaN/);
 });
