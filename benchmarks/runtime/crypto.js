@@ -1,3 +1,4 @@
+const batchSize = 4;
 const {
   createHash,
   sign,
