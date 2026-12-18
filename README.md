@@ -1,7 +1,7 @@
 # js-engine-benchmark
 
 Compare Node.js, Bun and Lumen nightly with identical JavaScript programs.
-The Rust runner measures 41 language workloads, five application workloads
+The Rust runner measures 41 language workloads, six application workloads
 and the cost of launching a fresh process.
 
 [Dashboard](https://lucid-softworks.github.io/js-engine-benchmark/) ·
@@ -21,9 +21,10 @@ target/release/jsbench install
 target/release/jsbench run
 ```
 
-Install fetches stable Node and Bun from npm and checks the Lumen nightly
+Install runs `npm ci --prefix fixtures/vite-react` for the locked React app,
+then fetches stable Node and Bun from npm and checks the Lumen nightly
 runtime against its GitHub release digest. Binaries stay under .tools.
-Skip installation to use PATH. Local installs take precedence over PATH.
+To use runtimes on PATH, run just the npm command above. Local installs take precedence over PATH.
 Use Lumen's runtime CLI, which provides performance.now().
 
 ```sh
@@ -42,7 +43,7 @@ revision, timestamp, platform, Linux CPU model and failure details.
 Each round runs the selected runtimes sequentially in shuffled order. Each
 sample gets a fresh process with a 15 second deadline. The JavaScript harness
 warms up for at least 100 ms and measures at least 200 ms in groups of 64
-calls. Each invocation cycles through four inputs and checks its result.
+calls (four for the Vite build). Each invocation cycles through four inputs and checks its result.
 Reported times include the loop and checks. Async measurements include the
 await. Fixtures are initialized outside the timer.
 
@@ -60,7 +61,17 @@ caches are not flushed.
 
 The application suite covers CSV export, dependency traversal, image blur,
 order aggregation and HTTP log analysis using deterministic synthetic data.
-It does not model an entire production application. The fundamentals cover
+The sixth case, `real-world/vite-react-build`, uses Vite to bundle a client-side
+React Hello World app for production. Each call builds from HTML and JSX,
+including React and React DOM. It checks that the HTML references the entry
+bundle and that the bundle contains the greeting and current build ID.
+The timing includes Vite and its native bundler, with output kept in memory.
+Dependency installation, loading Vite, disk writes and browser rendering
+are excluded. Run `target/release/jsbench run --filter vite-react-build`
+to isolate it. A runtime unable to load Vite records a failure. With no
+shared passing case, a filtered run writes the report and exits nonzero.
+
+The fundamentals cover
 collections, control flow, object access, async functions, JSON and more.
 
 Run `--filter array` to compare the four original array workloads and eight
