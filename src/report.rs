@@ -41,7 +41,7 @@ pub fn render(run: &Run) -> String {
         .cases
         .iter()
         .filter(|(name, row)| {
-            !name.starts_with("runtime/") && row.values().all(|m| sorted(m).is_some())
+            name.as_str() != "runtime/startup" && row.values().all(|m| sorted(m).is_some())
         })
         .collect();
     let relative = run.engines.contains_key("node") && !shared.is_empty();
@@ -57,15 +57,21 @@ pub fn render(run: &Run) -> String {
             .filter(|row| sorted(&row[engine]).is_some())
             .count();
         let speed = if relative {
-            let sum: f64 = shared
-                .iter()
-                .map(|(_, row)| {
-                    let node = median(&sorted(&row["node"]).unwrap());
-                    let current = median(&sorted(&row[engine]).unwrap());
-                    (node / current).ln()
-                })
-                .sum();
-            format!("{:.3}×", (sum / shared.len() as f64).exp())
+            let mut groups = std::collections::BTreeMap::new();
+            for (name, row) in &shared {
+                let group = name.split_once('/').map_or("other", |(group, _)| group);
+                let (sum, count) = groups.entry(group).or_insert((0.0, 0usize));
+                let node = median(&sorted(&row["node"]).unwrap());
+                let current = median(&sorted(&row[engine]).unwrap());
+                *sum += (node / current).ln();
+                *count += 1;
+            }
+            let mean = groups
+                .values()
+                .map(|(sum, count)| sum / *count as f64)
+                .sum::<f64>()
+                / groups.len() as f64;
+            format!("{:.3}×", mean.exp())
         } else {
             "—".into()
         };
@@ -77,7 +83,7 @@ pub fn render(run: &Run) -> String {
         )
         .unwrap();
     }
-    writeln!(out,"\nSpeed uses the geometric mean over {} shared passing workloads, excluding startup. Higher is faster.\n\n## Median microseconds\n\nLower is faster. Brackets show a conservative 95% confidence interval where sample size permits.\n",shared.len()).unwrap();
+    writeln!(out,"\nSpeed gives each category equal weight across {} shared passing workloads, excluding startup. Higher is faster.\n\n## Median microseconds\n\nLower is faster. Brackets show a conservative 95% confidence interval where sample size permits.\n",shared.len()).unwrap();
     out.push_str("| Workload |");
     for engine in run.engines.keys() {
         write!(out, " {engine} |").unwrap();
@@ -124,7 +130,8 @@ mod tests {
         assert!(
             sorted(&Measurement {
                 samples_us: vec![1.],
-                error: Some("timeout".into())
+                error: Some("timeout".into()),
+                ..Default::default()
             })
             .is_none()
         );

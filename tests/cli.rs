@@ -174,3 +174,96 @@ fn array_variants_handle_changing_inputs() {
         }
     }
 }
+
+#[test]
+fn changing_inputs_preserve_object_and_promise_results() {
+    for (name, reference) in [
+        ("objects-polymorphic", "32640*seed"),
+        ("objects-dynamic", "21675+170*seed"),
+        ("promise-all", "32640+256*seed"),
+        ("promise-chain", "32640+seed"),
+        ("deopt-types", "4096*seed"),
+        ("deopt-shapes", "2048*(seed+1)+24"),
+    ] {
+        let source = fs::read_to_string(format!("benchmarks/fundamentals/{name}.js")).unwrap();
+        let script = format!(
+            r#"{}
+        {source}
+        values.reverse();
+        (async()=>{{
+          for (const seed of [9,0,7,1,9]) {{
+            if(await run(seed)!==({reference})) throw Error("seed "+seed);
+          }}
+        }})();"#,
+            include_str!("../fixtures.js")
+        );
+        let result = Command::new("node").args(["-e", &script]).output().unwrap();
+        assert!(
+            result.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+}
+
+#[test]
+fn diagnostics_survive_report_round_trip() {
+    let out = tempfile::tempdir().unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_jsbench"))
+        .args([
+            "run",
+            "--engines",
+            "node",
+            "--samples",
+            "1",
+            "--filter",
+            "deopt-types",
+            "--out",
+        ])
+        .arg(out.path())
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{:?}", result.stderr);
+    let data: serde_json::Value =
+        serde_json::from_slice(&fs::read(out.path().join("run.json")).unwrap()).unwrap();
+    let m = &data["cases"]["fundamentals/deopt-types"]["node"];
+    let d = &m["diagnostics"][0];
+    assert_eq!(d["us"], m["samples_us"][0]);
+    assert!(d["batch_count"].as_u64().unwrap() > 0);
+    assert!(d["p99_us"].as_f64().unwrap() >= d["p95_us"].as_f64().unwrap());
+    assert!(d["retained_bytes"].as_f64().unwrap() > 0.);
+    let report = Command::new(env!("CARGO_BIN_EXE_jsbench"))
+        .arg("report")
+        .arg(out.path().join("run.json"))
+        .output()
+        .unwrap();
+    assert!(report.status.success());
+    assert_eq!(report.stdout, result.stdout);
+}
+
+#[test]
+fn categories_share_weight_regardless_of_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("run.json");
+    let fast = serde_json::json!({"node":{"samples_us":[2]},"bun":{"samples_us":[1]}});
+    let data = serde_json::json!({
+      "unix_seconds":1,"platform":"linux","cpu":"test","revision":"test","samples":1,
+      "engines":{"node":{"version":"a","sha256":"a"},"bun":{"version":"b","sha256":"b"}},
+      "cases":{
+        "fundamentals/a":fast,"fundamentals/b":fast,
+        "runtime/io":{"node":{"samples_us":[1]},"bun":{"samples_us":[2]}}
+      }
+    });
+    fs::write(&path, data.to_string()).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_jsbench"))
+        .arg("report")
+        .arg(path)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .contains("bun | b | 3/3 | 1.000×")
+    );
+}

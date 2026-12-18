@@ -1,16 +1,18 @@
+import { fixedSuite } from "./scores.mjs";
 import { durationScale, formatDuration } from "./duration.mjs";
 
-function format(value, isDuration) {
+function format(value, isDuration, percent) {
   if (value == null) return "Unavailable";
+  if (percent) return (value * 100).toFixed(1) + "%";
   return isDuration ? formatDuration(value) : value.toFixed(3) + "×";
 }
 
 const x = (i, count) => (count === 1 ? 50 : (100 * i) / (count - 1));
 
-function plot(rows, names, isDuration) {
+function plot(rows, names, isDuration, percent) {
   const values = rows.flatMap((row) => row.values).filter((v) => v != null);
   if (!values.length) return "<p>No successful samples</p>";
-  const high = Math.max(...values);
+  const high = percent ? 1 : Math.max(...values);
   const magnitude = 10 ** Math.floor(Math.log10(Math.max(high, 0.001) / 5));
   const step =
     [1, 2, 2.5, 5, 10, 20].find((n) => n * magnitude * 5 >= high) * magnitude;
@@ -18,7 +20,9 @@ function plot(rows, names, isDuration) {
   const top = ticks * step;
   const { divisor, unit } = isDuration
     ? durationScale(top)
-    : { divisor: 1, unit: "×" };
+    : percent
+      ? { divisor: 0.01, unit: "%" }
+      : { divisor: 1, unit: "×" };
   const grid = Array.from(
     { length: ticks + 1 },
     (_, i) =>
@@ -61,7 +65,7 @@ function plot(rows, names, isDuration) {
   const legend = names
     .map(
       (name, j) =>
-        `<span class="series s${j}">${name} <strong>${format(rows.at(-1).values[j], isDuration)}</strong></span>`,
+        `<span class="series s${j}">${name} <strong>${format(rows.at(-1).values[j], isDuration, percent)}</strong></span>`,
     )
     .join("");
   return `<figure>
@@ -178,32 +182,52 @@ export function trends(history, label, escape) {
   const workloads = [
     ...new Set(runs.flatMap((r) => Object.keys(r.run.cases))),
   ].sort();
-  const metrics = [null, ...workloads];
+  const fixed = fixedSuite(runs);
+  const metrics = [
+    { title: "Overall speed", read: (s) => s.speed },
+
+    ...["fundamentals", "real-world", "runtime"].map((group) => ({
+      title: group + " speed",
+      read: (s) => s.groups[group],
+    })),
+    {
+      title: "Fixed suite (" + fixed.count + " shared workloads)",
+      read: (_, r, i) => fixed.values[r][i],
+    },
+    { title: "Equal weight per workload", read: (s) => s.flat },
+    {
+      title: "Compatibility",
+      read: (s, r) => s.passed / runs[r].summary.cases.length,
+      percent: true,
+    },
+    ...workloads.map((workload) => ({ title: workload, workload })),
+  ];
   const panels = metrics
-    .map((workload, index) => {
-      const isDuration = workload !== null;
-      const rows = runs.map(({ date, key, summary }) => {
+    .map(({ title, workload, read, percent }, index) => {
+      const isDuration = Boolean(workload);
+      const rows = runs.map(({ date, key, summary }, r) => {
         const item = summary.cases.find((c) => c.name === workload);
         const values = engines.map((id) => {
           const i = summary.scores.findIndex((s) => s.id === id);
-          return workload ? item?.times[i] : summary.scores[i]?.speed;
+          if (i < 0) return null;
+          return workload ? item?.times[i] : read(summary.scores[i], r, i);
         });
         return { date, key, values };
       });
       const table = rows
         .map(
           (row, i) =>
-            `<tr><th scope="row"><a href="${row.key}.html">#${i + 1} · ${row.date}</a></th>${row.values.map((v) => `<td>${format(v, isDuration)}</td>`).join("")}</tr>`,
+            `<tr><th scope="row"><a href="${row.key}.html">#${i + 1} · ${row.date}</a></th>${row.values.map((v) => `<td>${format(v, isDuration, percent)}</td>`).join("")}</tr>`,
         )
         .join("");
-      return `<div class="metric" ${index ? "hidden" : ""}>
- <p>${workload ? "Median time per call. Lower is faster." : "Speed relative to Node.js across each run’s shared passing workloads. Higher is faster."}</p>
- ${plot(rows, names, isDuration)}
+      return `<div class="metric" data-metric="${escape(title)}" ${index ? "hidden" : ""}>
+ <p>${percent ? "Share of workloads passed, including startup." : workload ? "Median time per call. Lower is faster." : "Speed relative to Node.js across the selected shared workloads. Higher is faster."}</p>
+ ${plot(rows, names, isDuration, percent)}
  <details><summary>View values by run</summary><div class="scroll" tabindex="0" role="region" aria-label="Historical results"><table><thead><tr><th>Run</th>${engines.map((id) => `<th scope="col">${label(id)}</th>`).join("")}</tr></thead><tbody>${table}</tbody></table></div></details></div>`;
     })
     .join("");
   return `<section id="trends"><h2>Performance over time</h2>
- <label>Metric <select id="metric">${metrics.map((m) => `<option>${escape(m ?? "Overall speed")}</option>`).join("")}</select></label>
+ <label>Metric <select id="metric">${metrics.map((m) => `<option>${escape(m.title)}</option>`).join("")}</select></label>
  <p>${runs.length === 1 ? "One run recorded (UTC). Lines appear after the next successful run." : `${runs.length} runs · Oldest to newest · Gaps indicate missing results.`}</p>
  ${panels}
  </section>

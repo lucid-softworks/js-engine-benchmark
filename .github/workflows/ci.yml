@@ -17,6 +17,7 @@ jobs:
       - run: cargo deny check
       - run: cargo build --release --locked
       - run: npm ci --prefix fixtures/vite-react
+      - run: npm ci --prefix fixtures/apps --ignore-scripts
       - name: Verify all workloads on Node
         run: |
           target/release/jsbench run --engines node --samples 1

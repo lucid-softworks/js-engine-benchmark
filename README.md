@@ -1,8 +1,8 @@
 # js-engine-benchmark
 
 Compare Node.js, Bun and Lumen nightly with identical JavaScript programs.
-The Rust runner measures 41 language workloads, six application workloads
-and the cost of launching a fresh process.
+The Rust runner measures 104 cases covering 71 language workloads, 24 application
+workloads, eight runtime workloads and process startup.
 
 [Dashboard](https://lucid-softworks.github.io/js-engine-benchmark/) ·
 [Latest report](https://github.com/lucid-softworks/js-engine-benchmark/releases/latest) ·
@@ -21,10 +21,11 @@ target/release/jsbench install
 target/release/jsbench run
 ```
 
-Install runs `npm ci --prefix fixtures/vite-react` for the locked React app,
+Install runs `npm ci --prefix fixtures/vite-react` and
+`npm ci --prefix fixtures/apps --ignore-scripts` for the locked fixtures,
 then fetches stable Node and Bun from npm and checks the Lumen nightly
 runtime against its GitHub release digest. Binaries stay under .tools.
-To use runtimes on PATH, run just the npm command above. Local installs take precedence over PATH.
+To use runtimes on PATH, run just the npm commands above. Local installs take precedence over PATH.
 Use Lumen's runtime CLI, which provides performance.now().
 
 ```sh
@@ -43,7 +44,7 @@ revision, timestamp, platform, Linux CPU model and failure details.
 Each round runs the selected runtimes sequentially in shuffled order. Each
 sample gets a fresh process with a 15 second deadline. The JavaScript harness
 warms up for at least 100 ms and measures at least 200 ms in groups of 64
-calls (four for the Vite build). Each invocation cycles through four inputs and checks its result.
+calls (four for heavier workloads). Each invocation cycles through four inputs and checks its result.
 Reported times include the loop and checks. Async measurements include the
 await. Fixtures are initialized outside the timer.
 
@@ -51,17 +52,20 @@ The default seven samples yield a median in microseconds per invocation.
 Bounds use the sign test for at least 95% coverage assuming independent
 samples. Fewer than six samples omit bounds. A failed check, crash, timeout
 or missing timing invalidates the entire runtime result for that case.
-Inspect the pass counts before comparing speed.
+Inspect the pass counts before comparing speed. Expand a failed cell on the
+dashboard to see its error.
 
-Speed is the geometric mean of Node median time divided by runtime median
-time across workloads passed by every participant. A score of 2× means
-twice Node's throughput. Startup measures wall time from spawn through exit
+Speed compares each Node median with the corresponding runtime median.
+We take the geometric mean of those ratios within each category, then the
+geometric mean of the category scores. Only workloads passed by every
+participant qualify. Categories with no shared results are omitted.
+A score of 2× means twice Node's throughput. Startup measures wall time from spawn through exit
 of a script printing a marker and is excluded from that score. Filesystem
 caches are not flushed.
 
-The application suite covers CSV export, dependency traversal, image blur,
+Five application cases cover CSV export, dependency traversal, image blur,
 order aggregation and HTTP log analysis using deterministic synthetic data.
-The sixth case, `real-world/vite-react-build`, uses Vite to bundle a client-side
+Another case, `real-world/vite-react-build`, uses Vite to bundle a client-side
 React Hello World app for production. Each call builds from HTML and JSX,
 including React and React DOM. It checks that the HTML references the entry
 bundle and that the bundle contains the greeting and current build ID.
@@ -71,11 +75,43 @@ are excluded. Run `target/release/jsbench run --filter vite-react-build`
 to isolate it. A runtime unable to load Vite records a failure. With no
 shared passing case, a filtered run writes the report and exits nonzero.
 
-The fundamentals cover
-collections, control flow, object access, async functions, JSON and more.
+### Coverage
 
-Run `--filter array` to compare the four original array workloads and eight
-variants. Each pair computes the same result using different operations.
+- **Fundamentals** include property shapes, dynamic keys, enumeration,
+  allocation pressure, calls, exceptions, promise chains and fan-out,
+  sparse and mixed arrays, mutation, searches, string keys, regex captures,
+  Unicode, arithmetic, coercion, accessors, iterators, proxies, weak
+  collections, DataView, dates, symbols and private fields. The two
+  `deopt-` workloads change shapes or types after 2,000 iterations.
+  These exercise transitions without assuming an engine optimizes the loop.
+- **Real world** adds React server rendering, Zod validation, TypeScript
+  transpilation, Prettier, Markdown, JSON API processing, Babel, Terser,
+  ESLint, GraphQL, HTML parsing, Handlebars, Lodash, date-fns, Fuse.js,
+  pako, Immer and syntax highlighting. Shared library fixtures live in
+  [fixtures/apps](fixtures/apps). Validate checksums when upgrading packages.
+- **Runtime** covers SQLite in memory, HTTP and WebSocket loopback, directory
+  traversal, stream backpressure, SHA-256 and Ed25519, worker message
+  cloning and ESM imports. Each HTTP call starts a server on an ephemeral
+  loopback port and fetches 16 responses concurrently. Each ESM call loads
+  date-fns in a fresh worker, including worker startup to avoid module cache
+  hits. The separate worker case measures startup and structured cloning.
+  Missing APIs, crashes, wrong answers and timeouts count against compatibility.
+
+### Diagnostics
+
+The first call uses seed 1 before warmup, after script and fixture loading.
+Warm throughput includes validation and batch timing. Each process reports
+nearest-rank p95 and p99 of the first 1,024 warm batch averages, or all
+batches if fewer. Small batch counts give coarse estimates, and averaging
+can hide individual pauses. Raw JSON includes the batch count.
+Peak RSS comes from `process.resourceUsage()`. Retained heap is the whole
+process's used JS heap after explicit GC, including fixtures. Node runs with
+`--expose-gc` except for startup. Memory probes run outside the timer and
+unsupported metrics are omitted from comparisons. The dashboard shows
+medians across processes. Archived runs without diagnostics still load.
+
+Run `--filter array` to compare array workloads. These pairs compute the
+same result using different operations.
 
 - `array-map-chain` and `array-map-reordered` change the order of mapping and filtering.
 - `array-push-indexed` and `array-push-iterator` fill a stack by index or iteration.
@@ -128,7 +164,13 @@ Released under the MIT license.
 
 Choose **Trends** to compare up to 30 published runs. The overall chart
 shows each runtime's speed relative to Node.js for that run. Node.js stays
-at 1×. Select a workload to compare absolute median timings, including
+at 1×. Category charts isolate fundamentals, real-world and runtime cases.
+The fixed suite uses the intersection of shared passing workload names
+across the entire displayed history. Equal weight per workload retains
+the original aggregation method. Compatibility shows pass percentages
+including startup. Historical scores are recomputed from raw samples.
+See the [scoring example](docs/scoring) for a comparison on identical inputs.
+Select a workload to compare absolute median timings, including
 startup. All runtimes share one scale. Runs are spaced evenly in chronological
 order, regardless of elapsed time. Hover, tap or focus the chart and use the
 arrow keys to see the UTC timestamp and all runtime values for a run. The

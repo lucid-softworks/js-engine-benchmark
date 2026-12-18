@@ -1,0 +1,24 @@
+{
+  "name": "benchmark-apps",
+  "private": true,
+  "dependencies": {
+    "@babel/core": "7.29.20",
+    "@babel/plugin-transform-arrow-functions": "7.29.17",
+    "date-fns": "4.4.0",
+    "eslint": "10.17.0",
+    "fuse.js": "7.5.0",
+    "graphql": "16.15.0",
+    "handlebars": "4.7.10",
+    "highlight.js": "11.13.0",
+    "immer": "11.2.15",
+    "lodash": "4.18.1",
+    "marked": "18.4.2",
+    "pako": "3.0.3",
+    "parse5": "7.3.0",
+    "prettier": "3.10.3",
+    "terser": "5.51.4",
+    "typescript": "5.9.3",
+    "ws": "8.23.3",
+    "zod": "4.6.7"
+  }
+}
