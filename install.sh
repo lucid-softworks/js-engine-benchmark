@@ -15,6 +15,7 @@ stable_version() {
     console.log(stable);
   '
 }
+npm ci --prefix fixtures/vite-react --no-audit --no-fund
 mkdir -p .tools/bin
 node_version=$(stable_version node)
 bun_version=$(stable_version bun)

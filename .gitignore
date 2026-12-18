@@ -3,3 +3,4 @@
 /results
 .env
 /public
+/fixtures/vite-react/node_modules/
