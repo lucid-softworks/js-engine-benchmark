@@ -102,3 +102,26 @@ test("runs at the same second stay distinct and missing metrics have no empty sl
   assert.match(panels[3], /No successful samples/);
   assert.doesNotMatch(panels[3], /role="slider"|NaN/);
 });
+
+test("timings show units per reading and one scale per chart", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "jsbench-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "input.json");
+  const data = structuredClone(run);
+  data.unix_seconds = 1;
+  data.cases["fundamentals/a"].node.samples_us = [59_036.442];
+  data.cases["runtime/startup"].node.samples_us = [1_000];
+  data.cases["runtime/startup"].bun.samples_us = [1_000_000];
+  writeFileSync(file, JSON.stringify(data));
+  build([file], dir);
+  const [charts, timings] = readFileSync(join(dir, "index.html"), "utf8")
+    .split("<h2>Workload timings</h2>");
+  const panel = charts.split('<div class="metric"')[2];
+  assert.match(panel, /<strong>59\.036 ms<\/strong>/);
+  assert.match(panel, /<td>59\.036 ms<\/td><td>2\.000 µs<\/td>/);
+  assert.match(panel, />0 ms<\/span>/);
+  assert.match(panel, />60 ms<\/span>/);
+  assert.match(timings, /<td>59\.036 ms<\/td><td><strong>2\.000 µs/);
+  assert.match(timings, /<strong>1\.000 ms<\/strong><\/td><td>1\.000 s/);
+  assert.match(charts, /1\.000×/);
+});

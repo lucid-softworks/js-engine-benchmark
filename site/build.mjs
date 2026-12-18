@@ -1,3 +1,4 @@
+import { formatDuration } from "./duration.mjs";
 import { trends } from "./trends.mjs";
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from "node:fs";
 import { join } from "node:path";
@@ -68,7 +69,7 @@ function page(entry, history, charts) {
         .filter((c) => c.name.startsWith(group + "/"))
         .map(({ name, times }) => {
           const best = Math.min(...times.filter((t) => t !== null));
-          return `<tr><th scope="row">${escape(name.slice(group.length + 1))}</th>${times.map((t) => `<td>${t === null ? "Failed" : t === best ? `<strong>${t.toFixed(3)}</strong>` : t.toFixed(3)}</td>`).join("")}</tr>`;
+          return `<tr><th scope="row">${escape(name.slice(group.length + 1))}</th>${times.map((t) => `<td>${t === null ? "Failed" : t === best ? `<strong>${formatDuration(t)}</strong>` : formatDuration(t)}</td>`).join("")}</tr>`;
         })
         .join("");
       return `<div class="scroll" tabindex="0" role="region" aria-label="${escape(group)} timings"><table><caption>${escape(group.replaceAll("-", " "))}</caption><thead><tr><th>Workload</th>${scores.map((s) => `<th scope="col">${label(s.id)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -89,7 +90,7 @@ ${history.map((h) => `<a href="${h.key}.html" ${h === entry ? 'aria-current="pag
 <p>Higher is faster. Geometric mean across ${shared} shared passing workloads, excluding startup.</p>
 <ol>${ranking}</ol></section>
 ${charts}
-<h2>Workload timings</h2><p>Median microseconds per call. Lower is faster. The fastest time in each row is bold. Startup includes process exit.</p>
+<h2>Workload timings</h2><p>Median time per call. Lower is faster. The fastest time in each row is bold. Startup includes process exit.</p>
 ${tables}
 <footer>Hardware can vary between runs. Compare runtimes within the same run.</footer></main></html>`;
 }

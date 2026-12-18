@@ -1,9 +1,13 @@
-const format = (value, unit) =>
-  value == null ? "Unavailable" : value.toFixed(3) + unit;
+import { durationScale, formatDuration } from "./duration.mjs";
+
+function format(value, isDuration) {
+  if (value == null) return "Unavailable";
+  return isDuration ? formatDuration(value) : value.toFixed(3) + "×";
+}
 
 const x = (i, count) => (count === 1 ? 50 : (100 * i) / (count - 1));
 
-function plot(rows, names, unit) {
+function plot(rows, names, isDuration) {
   const values = rows.flatMap((row) => row.values).filter((v) => v != null);
   if (!values.length) return "<p>No successful samples</p>";
   const high = Math.max(...values);
@@ -12,10 +16,13 @@ function plot(rows, names, unit) {
     [1, 2, 2.5, 5, 10, 20].find((n) => n * magnitude * 5 >= high) * magnitude;
   const ticks = Math.max(1, Math.ceil(high / step));
   const top = ticks * step;
+  const { divisor, unit } = isDuration
+    ? durationScale(top)
+    : { divisor: 1, unit: "×" };
   const grid = Array.from(
     { length: ticks + 1 },
     (_, i) =>
-      `<span class="tick" style="bottom:${(100 * i) / ticks}%">${Number((i * step).toPrecision(4))}${unit}</span>`,
+      `<span class="tick" style="bottom:${(100 * i) / ticks}%">${Number(((i * step) / divisor).toPrecision(4))}${unit}</span>`,
   ).join("");
   const interval = Math.ceil(rows.length / 10);
   const axis = rows
@@ -54,7 +61,7 @@ function plot(rows, names, unit) {
   const legend = names
     .map(
       (name, j) =>
-        `<span class="series s${j}">${name} <strong>${format(rows.at(-1).values[j], unit)}</strong></span>`,
+        `<span class="series s${j}">${name} <strong>${format(rows.at(-1).values[j], isDuration)}</strong></span>`,
     )
     .join("");
   return `<figure>
@@ -174,7 +181,7 @@ export function trends(history, label, escape) {
   const metrics = [null, ...workloads];
   const panels = metrics
     .map((workload, index) => {
-      const unit = workload ? " µs" : "×";
+      const isDuration = workload !== null;
       const rows = runs.map(({ date, key, summary }) => {
         const item = summary.cases.find((c) => c.name === workload);
         const values = engines.map((id) => {
@@ -186,12 +193,12 @@ export function trends(history, label, escape) {
       const table = rows
         .map(
           (row, i) =>
-            `<tr><th scope="row"><a href="${row.key}.html">#${i + 1} · ${row.date}</a></th>${row.values.map((v) => `<td>${format(v, unit)}</td>`).join("")}</tr>`,
+            `<tr><th scope="row"><a href="${row.key}.html">#${i + 1} · ${row.date}</a></th>${row.values.map((v) => `<td>${format(v, isDuration)}</td>`).join("")}</tr>`,
         )
         .join("");
       return `<div class="metric" ${index ? "hidden" : ""}>
- <p>${workload ? "Median time in microseconds. Lower is faster." : "Speed relative to Node.js across each run’s shared passing workloads. Higher is faster."}</p>
- ${plot(rows, names, unit)}
+ <p>${workload ? "Median time per call. Lower is faster." : "Speed relative to Node.js across each run’s shared passing workloads. Higher is faster."}</p>
+ ${plot(rows, names, isDuration)}
  <details><summary>View values by run</summary><div class="scroll" tabindex="0" role="region" aria-label="Historical results"><table><thead><tr><th>Run</th>${engines.map((id) => `<th scope="col">${label(id)}</th>`).join("")}</tr></thead><tbody>${table}</tbody></table></div></details></div>`;
     })
     .join("");
