@@ -20,7 +20,7 @@ Decide whether the case needs a timing or a correctness check.
 - **Measure performance** by adding a workload to the existing suite. For
   example, to compare two ways of sorting, add a sibling workload and
   run both with the same `--filter`. Cases passed by all engines count toward
-  the shared score. Explain the additional coverage and weighting in the PR.
+  their category’s score. Explain the additional coverage and weighting in the PR.
 - **Check correctness** with an integration test when only the inputs or
   expected behavior change. For example, run the same sort on duplicate
   keys and compare the result with an independent calculation.
@@ -35,8 +35,8 @@ how it affects comparisons with earlier runs.
 
 1. Add one standalone `.js` file directly under `benchmarks/fundamentals/`
    for a language feature or `benchmarks/real-world/` for an application
-   workload. Use a descriptive, hyphenated filename. The runner discovers
-   these files automatically.
+   workload, or `benchmarks/runtime/` for host APIs. Use a descriptive,
+   hyphenated filename. The runner discovers these files automatically.
 2. Define `function run(seed)` or `async function run(seed)` and
    `const expected = [...]` in that same file. Supply four numeric results
    in seed order, 1 through 4. Compute the result from the input and review
@@ -49,7 +49,7 @@ how it affects comparisons with earlier runs.
    the CI command to register a workload.
 4. Preserve existing cases when adding complementary coverage. Describe
    the new behavior in the README and update the workload count. Adding
-   cases changes the weighting of the overall score.
+   cases changes the weighting within a category.
 
 See [closures-dynamic.js](benchmarks/fundamentals/closures-dynamic.js)
 for a complete example.

@@ -4,3 +4,4 @@
 .env
 /public
 /fixtures/vite-react/node_modules/
+/fixtures/apps/node_modules/

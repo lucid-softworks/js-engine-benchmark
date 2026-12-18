@@ -5,6 +5,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { build, summarize } from "./build.mjs";
 
+function metricPanel(html, name) {
+  return html
+    .split('data-metric="' + name + '"')[1]
+    .split('<div class="metric"')[0];
+}
+
 const run = {
   platform: "linux",
   cpu: "<cpu>",
@@ -72,7 +78,7 @@ test("one shared chart spaces runs evenly and breaks lines at missing measuremen
   });
   build(inputs, dir);
   const html = readFileSync(join(dir, "index.html"), "utf8");
-  const panel = html.split('<div class="metric"')[2];
+  const panel = metricPanel(html, "fundamentals/a");
   assert.equal(panel.match(/<figure>/g).length, 1);
   assert.match(panel, /role="slider".*aria-valuemax="3"/);
   const [node, bun] = panel
@@ -99,8 +105,8 @@ test("runs at the same second stay distinct and missing metrics have no empty sl
   assert.match(panels[1], /x1="0%".*x2="100%"/);
   assert.match(panels[1], /run-1-1.html">#1 · /);
   assert.match(panels[1], /run-1.html">#2 · /);
-  assert.match(panels[3], /No successful samples/);
-  assert.doesNotMatch(panels[3], /role="slider"|NaN/);
+  assert.match(metricPanel(html, "fundamentals/b"), /No successful samples/);
+  assert.doesNotMatch(metricPanel(html, "fundamentals/b"), /role="slider"|NaN/);
 });
 
 test("timings show units per reading and one scale per chart", (t) => {
@@ -114,9 +120,10 @@ test("timings show units per reading and one scale per chart", (t) => {
   data.cases["runtime/startup"].bun.samples_us = [1_000_000];
   writeFileSync(file, JSON.stringify(data));
   build([file], dir);
-  const [charts, timings] = readFileSync(join(dir, "index.html"), "utf8")
-    .split("<h2>Workload timings</h2>");
-  const panel = charts.split('<div class="metric"')[2];
+  const [charts, timings] = readFileSync(join(dir, "index.html"), "utf8").split(
+    "<h2>Workload timings</h2>",
+  );
+  const panel = metricPanel(charts, "fundamentals/a");
   assert.match(panel, /<strong>59\.036 ms<\/strong>/);
   assert.match(panel, /<td>59\.036 ms<\/td><td>2\.000 µs<\/td>/);
   assert.match(panel, />0 ms<\/span>/);
@@ -124,4 +131,67 @@ test("timings show units per reading and one scale per chart", (t) => {
   assert.match(timings, /<td>59\.036 ms<\/td><td><strong>2\.000 µs/);
   assert.match(timings, /<strong>1\.000 ms<\/strong><\/td><td>1\.000 s/);
   assert.match(charts, /1\.000×/);
+});
+
+test("categories get equal weight and startup stays separate", () => {
+  const data = structuredClone(run);
+  data.cases["fundamentals/b"] = data.cases["fundamentals/a"];
+  data.cases["runtime/io"] = {
+    node: { samples_us: [1] },
+    bun: { samples_us: [2] },
+  };
+  const bun = summarize(data).scores[1];
+  assert.equal(bun.speed, 1);
+  assert.deepEqual(bun.groups, { fundamentals: 2, runtime: 0.5 });
+  assert.ok(Math.abs(bun.flat - Math.cbrt(2)) < 1e-10);
+});
+
+test("fixed suite intersects successful cases and reports diagnostics only when available", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "jsbench-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const files = [1, 2].map((unix_seconds) => {
+    const data = structuredClone(run);
+    if (unix_seconds === 2) {
+      data.cases["real-world/new"] = {
+        node: { samples_us: [1] },
+        bun: { samples_us: [2] },
+      };
+      data.cases["fundamentals/a"].node.diagnostics = [
+        {
+          first_us: 25,
+          p95_us: 6,
+          p99_us: 7,
+          peak_kib: 2048,
+          retained_bytes: 1048576,
+        },
+      ];
+    }
+    const path = join(dir, unix_seconds + ".json");
+    writeFileSync(path, JSON.stringify({ ...data, unix_seconds }));
+    return path;
+  });
+  build(files, dir);
+  const html = readFileSync(join(dir, "index.html"), "utf8");
+  assert.match(html, /Fixed suite \(1 shared workloads\)/);
+  assert.match(html, /2\.00 MiB<\/td><td>1\.00 MiB/);
+  assert.match(html, /75\.0%/);
+  assert.doesNotMatch(
+    readFileSync(join(dir, "run-1.html"), "utf8"),
+    /Retained heap/,
+  );
+  assert.doesNotMatch(html, /NaN|Infinity/);
+});
+
+test("failed workloads expose escaped errors without partial timings", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "jsbench-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "input.json");
+  const data = structuredClone(run);
+  data.unix_seconds = 1;
+  data.cases["fundamentals/b"].bun.error = "<script>broken</script>";
+  writeFileSync(file, JSON.stringify(data));
+  build([file], dir);
+  const html = readFileSync(join(dir, "index.html"), "utf8");
+  assert.match(html, /Failed<\/summary>.*&lt;script&gt;broken/);
+  assert.doesNotMatch(html, /<script>broken/);
 });

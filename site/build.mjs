@@ -1,3 +1,5 @@
+import { sharedCases, speeds } from "./scores.mjs";
+import { diagnostics } from "./diagnostics.mjs";
 import { formatDuration } from "./duration.mjs";
 import { trends } from "./trends.mjs";
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from "node:fs";
@@ -28,25 +30,28 @@ export function summarize(run) {
     name,
     times: engines.map((id) => median(row[id])),
   }));
-  const shared = cases.filter(
-    (c) => !c.name.startsWith("runtime/") && c.times.every((t) => t > 0),
-  );
+  const shared = sharedCases(cases);
   const base = engines.indexOf("node");
   const scores = engines.map((id, i) => ({
     id,
     version: run.engines[id].version,
     passed: cases.filter((c) => c.times[i] !== null).length,
-    speed:
-      base < 0 || !shared.length
-        ? null
-        : Math.exp(
-            shared.reduce(
-              (total, c) => total + Math.log(c.times[base] / c.times[i]),
-              0,
-            ) / shared.length,
-          ),
+    ...speeds(shared, base, i),
   }));
   return { scores, cases, shared: shared.length };
+}
+
+function timingCell(time, best, measurement) {
+  if (time === null) {
+    const error = measurement?.error;
+    return error
+      ? `<td><details><summary>Failed</summary><div class="failure">${escape(error)}</div></details></td>`
+      : "<td>Failed</td>";
+  }
+  const duration = formatDuration(time);
+  return time === best
+    ? `<td><strong>${duration}</strong></td>`
+    : `<td>${duration}</td>`;
 }
 
 function page(entry, history, charts) {
@@ -59,7 +64,7 @@ function page(entry, history, charts) {
       (s) => `
     <li><div><strong>${label(s.id)}</strong> <small>${escape(s.version.replace(/^lumen /, ""))}</small></div>
     <div class="track" aria-hidden="true"><div style="width:${(100 * s.speed) / max}%"></div></div>
-    <b>${s.speed === null ? "N/A" : s.speed.toFixed(3) + "×"}</b><span>${s.passed}/${cases.length} passed</span></li>`,
+    <b>${s.speed === null ? "N/A" : s.speed.toFixed(3) + "×"}</b><span>${s.passed}/${cases.length} passed (${((100 * s.passed) / cases.length).toFixed(1)}%)</span></li>`,
     )
     .join("");
   const groups = [...new Set(cases.map((c) => c.name.split("/")[0]))];
@@ -69,7 +74,7 @@ function page(entry, history, charts) {
         .filter((c) => c.name.startsWith(group + "/"))
         .map(({ name, times }) => {
           const best = Math.min(...times.filter((t) => t !== null));
-          return `<tr><th scope="row">${escape(name.slice(group.length + 1))}</th>${times.map((t) => `<td>${t === null ? "Failed" : t === best ? `<strong>${formatDuration(t)}</strong>` : formatDuration(t)}</td>`).join("")}</tr>`;
+          return `<tr><th scope="row">${escape(name.slice(group.length + 1))}</th>${times.map((t, i) => timingCell(t, best, run.cases[name][scores[i].id])).join("")}</tr>`;
         })
         .join("");
       return `<div class="scroll" tabindex="0" role="region" aria-label="${escape(group)} timings"><table><caption>${escape(group.replaceAll("-", " "))}</caption><thead><tr><th>Workload</th>${scores.map((s) => `<th scope="col">${label(s.id)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -87,9 +92,10 @@ ${history.map((h) => `<a href="${h.key}.html" ${h === entry ? 'aria-current="pag
 <a href="${repo}/releases">Full archive ↗</a></details>
 <a href="${key}.json" download>Download JSON ↓</a><a href="${repo}#reading-the-results">Methodology ↗</a></nav>
 <section><h2>Speed relative to Node.js</h2>
-<p>Higher is faster. Geometric mean across ${shared} shared passing workloads, excluding startup.</p>
+<p>Higher is faster. Equal weight per category across ${shared} shared passing workloads, excluding startup.</p>
 <ol>${ranking}</ol></section>
 ${charts}
+${diagnostics(run, label, escape)}
 <h2>Workload timings</h2><p>Median time per call. Lower is faster. The fastest time in each row is bold. Startup includes process exit.</p>
 ${tables}
 <footer>Hardware can vary between runs. Compare runtimes within the same run.</footer></main></html>`;

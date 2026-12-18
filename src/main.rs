@@ -45,8 +45,20 @@ struct Engine {
 }
 #[derive(Serialize, Deserialize, Default)]
 struct Measurement {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    diagnostics: Vec<Diagnostics>,
     samples_us: Vec<f64>,
     error: Option<String>,
+}
+#[derive(Serialize, Deserialize)]
+struct Diagnostics {
+    us: f64,
+    first_us: f64,
+    p95_us: f64,
+    p99_us: f64,
+    batch_count: usize,
+    peak_kib: Option<f64>,
+    retained_bytes: Option<f64>,
 }
 #[derive(Serialize, Deserialize)]
 struct Run {
@@ -59,11 +71,14 @@ struct Run {
     cases: BTreeMap<String, BTreeMap<String, Measurement>>,
 }
 
-fn execute(bin: &Path, script: Option<&Path>) -> Result<(String, f64)> {
+fn execute(bin: &Path, script: Option<&Path>, expose_gc: bool) -> Result<(String, f64)> {
     let stdout = tempfile::NamedTempFile::new()?;
     let stderr = tempfile::NamedTempFile::new()?;
     let mut cmd = Command::new(bin);
     if let Some(path) = script {
+        if expose_gc {
+            cmd.arg("--expose-gc");
+        }
         cmd.arg(path);
     } else {
         cmd.arg("--version");
@@ -88,15 +103,16 @@ fn execute(bin: &Path, script: Option<&Path>) -> Result<(String, f64)> {
     );
     Ok((fs::read_to_string(stdout.path())?.trim().to_owned(), us))
 }
-fn sample(bin: &Path, path: &Path, cold: bool) -> Result<f64> {
-    let (output, wall) = execute(bin, Some(path))?;
+fn sample(bin: &Path, path: &Path, cold: bool, node: bool) -> Result<(f64, Option<Diagnostics>)> {
+    let (output, wall) = execute(bin, Some(path), node && !cold)?;
     if cold {
         ensure!(output == "ready", "missing ready marker");
-        return Ok(wall);
+        return Ok((wall, None));
     }
-    let us: f64 = output.parse().context("missing or invalid timing")?;
+    let data: Diagnostics = serde_json::from_str(&output).context("missing or invalid timing")?;
+    let us = data.us;
     ensure!(us.is_finite() && us > 0.0, "invalid timing");
-    Ok(us)
+    Ok((us, Some(data)))
 }
 fn workloads(filter: &str) -> Result<BTreeMap<String, String>> {
     let mut cases = BTreeMap::new();
@@ -104,7 +120,7 @@ fn workloads(filter: &str) -> Result<BTreeMap<String, String>> {
         "runtime/startup".to_owned(),
         "console.log('ready');".to_owned(),
     );
-    for suite in ["fundamentals", "real-world"] {
+    for suite in ["fundamentals", "real-world", "runtime"] {
         for file in fs::read_dir(Path::new("benchmarks").join(suite))? {
             let path = file?.path();
             if path.extension().is_none_or(|e| e != "js") {
@@ -119,7 +135,11 @@ fn workloads(filter: &str) -> Result<BTreeMap<String, String>> {
             };
             cases.insert(
                 format!("{suite}/{name}"),
-                format!("{}\n{source}\n{harness}", include_str!("../fixtures.js")),
+                format!(
+                    "{}\n{source}\n{}\n{harness}",
+                    include_str!("../fixtures.js"),
+                    include_str!("../diagnostics.js")
+                ),
             );
         }
     }
@@ -197,13 +217,16 @@ fn main() -> Result<()> {
         cases: BTreeMap::new(),
     };
     for (name, bin) in &bins {
-        let version = execute(bin, None)?.0;
+        let version = execute(bin, None, false)?.0;
+        // Hash incrementally so children do not inherit a binary-sized RSS peak.
+        let mut digest = Sha256::new();
+        std::io::copy(&mut fs::File::open(bin)?, &mut digest)?;
         eprintln!("{name} {version}");
         run.engines.insert(
             name.clone(),
             Engine {
                 version,
-                sha256: format!("{:x}", Sha256::digest(fs::read(bin)?)),
+                sha256: format!("{:x}", digest.finalize()),
             },
         );
     }
@@ -221,8 +244,11 @@ fn main() -> Result<()> {
                 if m.error.is_some() {
                     continue;
                 }
-                match sample(bin, &path, name == "runtime/startup") {
-                    Ok(us) => m.samples_us.push(us),
+                match sample(bin, &path, name == "runtime/startup", engine == "node") {
+                    Ok((us, data)) => {
+                        m.samples_us.push(us);
+                        m.diagnostics.extend(data)
+                    }
                     Err(e) => {
                         eprintln!("  {engine} {e}");
                         m.error = Some(e.to_string());

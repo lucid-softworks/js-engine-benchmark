@@ -403,3 +403,10 @@ figure small {
     font-size: 0.7rem;
   }
 }
+
+.failure {
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  width: min(32rem, 70vw);
+}
